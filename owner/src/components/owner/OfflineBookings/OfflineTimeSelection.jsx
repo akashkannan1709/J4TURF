@@ -5,16 +5,25 @@ const OfflineTimeSelection = ({
   bookedSlots,
   offlineSlots,
 }) => {
+  console.log("\n========== OFFLINE TIME SELECTION RENDER ==========");
+  console.log("Available times:", availableTimes);
+  console.log("Booked slots received:", bookedSlots);
+  console.log("Offline slots received:", offlineSlots);
+  
   const isTimeSlotSelected = (time) => {
     return selectedSlots?.includes(time);
   };
 
   const isTimeSlotBooked = (time) => {
-    return bookedSlots?.includes(time);
+    const result = bookedSlots?.includes(time);
+    console.log(`[CHECK BOOKED] Time: ${time}, Result: ${result}, Array: [${bookedSlots?.join(', ')}]`);
+    return result;
   };
 
   const isTimeSlotOffline = (time) => {
-    return offlineSlots?.includes(time);
+    const result = offlineSlots?.includes(time);
+    console.log(`[CHECK OFFLINE] Time: ${time}, Result: ${result}, Array: [${offlineSlots?.join(', ')}]`);
+    return result;
   };
 
   const formatTo12h = (time24) => {

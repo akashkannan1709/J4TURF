@@ -93,9 +93,30 @@ const OfflineBookings = () => {
         const bookingsResponse = await axiosInstance.get("/api/owner/bookings");
         const allBookings = bookingsResponse.data || [];
         
+        console.log("========== ALL BOOKINGS FROM API ==========");
+        console.log("Total bookings:", allBookings.length);
+        console.log("Full response:", JSON.stringify(allBookings, null, 2));
+        
         // Separate offline blocks and online bookings
-        const offline = allBookings.filter(b => b.bookingType === "Offline");
-        const booked = allBookings.filter(b => b.bookingType === "Online");
+        const offline = allBookings.filter(b => {
+          console.log(`Booking type check: ${b.bookingType} (is 'Offline'? ${b.bookingType === "Offline"})`);
+          return b.bookingType === "Offline";
+        });
+        const booked = allBookings.filter(b => {
+          console.log(`Booking type check: ${b.bookingType} (is 'Online'? ${b.bookingType === "Online"})`);
+          return b.bookingType === "Online";
+        });
+        
+        console.log("Offline slots count:", offline.length);
+        console.log("Online (booked) slots count:", booked.length);
+        
+        offline.forEach((s, i) => {
+          console.log(`  [Offline ${i}] startTime:`, s.startTime, "endTime:", s.endTime);
+        });
+        
+        booked.forEach((s, i) => {
+          console.log(`  [Online ${i}] startTime:`, s.startTime, "endTime:", s.endTime);
+        });
         
         setOfflineSlots(offline);
         setBookedSlots(booked);
@@ -169,16 +190,90 @@ const OfflineBookings = () => {
     });
   };
 
-  const getOfflineSlotsForDate = () => {
-    // Get offline blocks
-    const offlineTimes = offlineSlots
-      .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
-      .map((slot) => format(new Date(slot.startTime), "HH:mm"));
+  const getDateString = (dateObj) => {
+    const date = new Date(dateObj);
+    // Use local date formatting to avoid timezone shifts
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const result = `${year}-${month}-${day}`;
+    console.log(`[getDateString] Input: ${dateObj} => Output: ${result}`);
+    return result;
+  };
+
+  const getSlotTimeString = (slot) => {
+    // Extract time directly from the date object to avoid timezone issues
+    const date = new Date(slot.startTime);
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    const result = `${hours}:${minutes}`;
+    console.log(`[getSlotTimeString] Input: ${slot.startTime} => Output: ${result} (Date.getHours(): ${date.getHours()})`);
+    return result;
+  };
+
+  const getAllSlotTimesInRange = (slot) => {
+    // For a booking from startTime to endTime, generate all intermediate 1-hour slots
+    const startDate = new Date(slot.startTime);
+    const endDate = new Date(slot.endTime);
     
-    // Get booked slots from online bookings
+    const times = [];
+    let currentHour = startDate.getHours();
+    const endHour = endDate.getHours();
+    
+    console.log(`[getAllSlotTimesInRange] Start: ${slot.startTime} (${currentHour}:00), End: ${slot.endTime} (${endHour}:00)`);
+    
+    // Generate all hours from start to end (exclusive of end)
+    while (currentHour < endHour) {
+      const timeStr = String(currentHour).padStart(2, '0') + ':00';
+      times.push(timeStr);
+      currentHour++;
+    }
+    
+    console.log(`[getAllSlotTimesInRange] Generated times:`, times);
+    return times;
+  };
+
+  const getOfflineSlotsForDate = () => {
+    // Helper to extract date part from ISO string consistently
+    const selectedDateStr = getDateString(selectedDate);
+    
+    console.log("========== SLOT FILTERING FOR DATE ==========");
+    console.log("Selected Date String:", selectedDateStr);
+    console.log("Selected Date object:", selectedDate);
+    console.log("Current offline slots count:", offlineSlots.length);
+    console.log("Current booked slots count:", bookedSlots.length);
+
+    // Get offline blocks for selected date
+    const offlineTimes = offlineSlots
+      .filter((slot) => {
+        const slotDateStr = getDateString(slot.startTime);
+        const matches = slotDateStr === selectedDateStr;
+        console.log(`[OFFLINE FILTER] startTime: ${slot.startTime} => Date: ${slotDateStr}, Match: ${matches}`);
+        return matches;
+      })
+      .map((s) => {
+        const time = getSlotTimeString(s);
+        console.log(`[OFFLINE MAP] => Time: ${time}`);
+        return time;
+      });
+    
+    // Get booked slots from online bookings for selected date
     const bookedTimes = bookedSlots
-      .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
-      .map((slot) => format(new Date(slot.startTime), "HH:mm"));
+      .filter((slot) => {
+        const slotDateStr = getDateString(slot.startTime);
+        const matches = slotDateStr === selectedDateStr;
+        console.log(`[BOOKED FILTER] startTime: ${slot.startTime} => Date: ${slotDateStr}, Match: ${matches}`);
+        return matches;
+      })
+      .map((s) => {
+        const time = getSlotTimeString(s);
+        console.log(`[BOOKED MAP] => Time: ${time}`);
+        return time;
+      });
+    
+    console.log("========== FINAL RESULT ==========");
+    console.log("Offline times for date:", offlineTimes);
+    console.log("Booked times for date:", bookedTimes);
     
     // Combine both
     return [...offlineTimes, ...bookedTimes];
@@ -281,17 +376,43 @@ const OfflineBookings = () => {
 
         {/* Time Selection */}
         <div className="bg-base-100 rounded-lg border border-base-300 p-6">
-          <OfflineTimeSelection
-            availableTimes={availableTimes}
-            selectedSlots={selectedSlots}
-            handleSlotToggle={handleSlotToggle}
-            bookedSlots={bookedSlots
-              .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
-              .map((slot) => format(new Date(slot.startTime), "HH:mm"))}
-            offlineSlots={offlineSlots
-              .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
-              .map((slot) => format(new Date(slot.startTime), "HH:mm"))}
-          />
+          {(() => {
+            console.log("\n========== COMPUTING TIME SELECTION PROPS ==========");
+            
+            // For online bookings, generate all slots in the time range
+            const bookedForDate = bookedSlots
+              .filter((slot) => {
+                const dateStr = getDateString(slot.startTime);
+                const selectedStr = getDateString(selectedDate);
+                console.log(`[BOOKED FOR DATE] Comparing ${dateStr} vs ${selectedStr}: ${dateStr === selectedStr}`);
+                return dateStr === selectedStr;
+              })
+              .flatMap(getAllSlotTimesInRange);  // Generate all slots in range
+            
+            // For offline bookings, also generate all slots in the time range
+            const offlineForDate = offlineSlots
+              .filter((slot) => {
+                const dateStr = getDateString(slot.startTime);
+                const selectedStr = getDateString(selectedDate);
+                console.log(`[OFFLINE FOR DATE] Comparing ${dateStr} vs ${selectedStr}: ${dateStr === selectedStr}`);
+                return dateStr === selectedStr;
+              })
+              .flatMap(getAllSlotTimesInRange);  // Generate all slots in range
+            
+            console.log("Final booked slots for time selector:", bookedForDate);
+            console.log("Final offline slots for time selector:", offlineForDate);
+            console.log("Available times:", availableTimes);
+            
+            return (
+              <OfflineTimeSelection
+                availableTimes={availableTimes}
+                selectedSlots={selectedSlots}
+                handleSlotToggle={handleSlotToggle}
+                bookedSlots={bookedForDate}
+                offlineSlots={offlineForDate}
+              />
+            );
+          })()}
         </div>
 
         {/* Reservation Summary */}
