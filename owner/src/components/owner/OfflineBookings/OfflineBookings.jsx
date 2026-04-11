@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import axiosInstance from "@hooks/useAxiosInstance";
-import { format, isSameDay, subMinutes, subHours } from "date-fns";
+import { format, isSameDay, parse } from "date-fns";
 import OfflineDateSelection from "./OfflineDateSelection";
 import OfflineTimeSelection from "./OfflineTimeSelection";
 
@@ -10,31 +10,76 @@ const OfflineBookings = () => {
   const [customerName, setCustomerName] = useState("");
   const [customerContact, setCustomerContact] = useState("");
   const [offlineSlots, setOfflineSlots] = useState([]);
+  const [bookedSlots, setBookedSlots] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [turf, setTurf] = useState(null);
 
-  const availableTimes = [
-    "05:00",
-    "06:00",
-    "07:00",
-    "08:00",
-    "09:00",
-    "10:00",
-    "11:00",
-    "12:00",
-    "13:00",
-    "14:00",
-    "15:00",
-    "16:00",
-    "17:00",
-    "18:00",
-    "19:00",
-    "20:00",
-    "21:00",
-    "22:00",
-  ];
+  // Generate time slots based on turf's opening and closing times
+  const generateAvailableTimes = () => {
+    if (!turf || !turf.openTime || !turf.closeTime) return [];
+
+    try {
+      const openTime = turf.openTime.trim();
+      const closeTime = turf.closeTime.trim();
+
+      // Parse time in 12-hour or 24-hour format
+      const parseTime = (timeStr) => {
+        const isPM = /PM/i.test(timeStr);
+        const isAM = /AM/i.test(timeStr);
+        
+        // Remove "AM" or "PM" if present
+        const cleanTime = timeStr.replace(/\s*(AM|PM)/i, "").trim();
+        const [hourStr, minStr] = cleanTime.split(":");
+        
+        let hour = Number(hourStr);
+        const min = Number(minStr || 0);
+
+        // Convert 12-hour to 24-hour format
+        if (isPM && hour !== 12) {
+          hour += 12;
+        } else if (isAM && hour === 12) {
+          hour = 0;
+        }
+
+        return { hour, min };
+      };
+
+      const openParsed = parseTime(openTime);
+      const closeParsed = parseTime(closeTime);
+
+      if (isNaN(openParsed.hour) || isNaN(closeParsed.hour)) {
+        console.error('Invalid time format:', openTime, closeTime);
+        return [];
+      }
+
+      const times = [];
+      let currentHour = openParsed.hour;
+      let currentMin = openParsed.min;
+
+      // Generate 1-hour slots from opening to closing time
+      while (
+        currentHour < closeParsed.hour ||
+        (currentHour === closeParsed.hour && currentMin < closeParsed.min)
+      ) {
+        times.push(
+          `${currentHour.toString().padStart(2, "0")}:${(currentMin || 0)
+            .toString()
+            .padStart(2, "0")}`
+        );
+        currentHour += 1;
+      }
+
+      console.log("Generated time slots:", times, "From:", openTime, "To:", closeTime);
+      return times.length > 0 ? times : [];
+    } catch (err) {
+      console.error("Error generating time slots:", err);
+      return [];
+    }
+  };
+
+  const availableTimes = generateAvailableTimes();
 
   const loadTurfAndBookings = async () => {
     try {
@@ -43,13 +88,21 @@ const OfflineBookings = () => {
         setTurf(turfResponse.data[0]);
       }
 
-      // Get offline slots
+      // Get all bookings (both offline and online)
       try {
-        const offlineResponse = await axiosInstance.get("/api/owner/bookings/offline");
-        setOfflineSlots(offlineResponse.data.offlineSlots || []);
+        const bookingsResponse = await axiosInstance.get("/api/owner/bookings");
+        const allBookings = bookingsResponse.data || [];
+        
+        // Separate offline blocks and online bookings
+        const offline = allBookings.filter(b => b.bookingType === "Offline");
+        const booked = allBookings.filter(b => b.bookingType === "Online");
+        
+        setOfflineSlots(offline);
+        setBookedSlots(booked);
       } catch (err) {
-        console.error("Error loading offline slots:", err);
+        console.error("Error loading bookings:", err);
         setOfflineSlots([]);
+        setBookedSlots([]);
       }
     } catch (err) {
       setError("Unable to load turf data");
@@ -117,14 +170,18 @@ const OfflineBookings = () => {
   };
 
   const getOfflineSlotsForDate = () => {
-    return offlineSlots
+    // Get offline blocks
+    const offlineTimes = offlineSlots
       .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
-      .map((slot) => {
-        // Reverse the 5:30 hour adjustment to get the original time selected by owner
-        const adjustedTime = new Date(slot.startTime);
-        const originalTime = subMinutes(subHours(adjustedTime, 5), 30);
-        return format(originalTime, "HH:mm");
-      });
+      .map((slot) => format(new Date(slot.startTime), "HH:mm"));
+    
+    // Get booked slots from online bookings
+    const bookedTimes = bookedSlots
+      .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
+      .map((slot) => format(new Date(slot.startTime), "HH:mm"));
+    
+    // Combine both
+    return [...offlineTimes, ...bookedTimes];
   };
 
   const handleClear = () => {
@@ -139,6 +196,42 @@ const OfflineBookings = () => {
     const [h, m] = time24.split(":");
     const hour = (Number(h) + 1) % 24;
     return `${hour.toString().padStart(2, "0")}:${m}`;
+  };
+
+  const calculatePrice = (slots) => {
+    if (!turf || !turf.pricing || !slots || slots.length === 0) return 0;
+    
+    try {
+      let totalPrice = 0;
+      
+      // Calculate price for each selected slot individually
+      slots.forEach((timeSlot) => {
+        const startDate = new Date(selectedDate);
+        const [hour, min] = timeSlot.split(":").map(Number);
+        startDate.setHours(hour, min || 0, 0);
+        
+        const slotHour = startDate.getHours();
+        const dayOfWeek = startDate.getDay();
+        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+        
+        let hourlyRate;
+        if (slotHour >= 6 && slotHour < 17) {
+          hourlyRate = isWeekend ? turf.pricing.weekendMorning : turf.pricing.weekdayMorning;
+        } else if (slotHour >= 17 && slotHour < 23) {
+          hourlyRate = isWeekend ? turf.pricing.weekendEvening : turf.pricing.weekdayEvening;
+        } else {
+          hourlyRate = isWeekend ? turf.pricing.weekendMorning : turf.pricing.weekdayMorning;
+        }
+        
+        totalPrice += hourlyRate;
+      });
+      
+      console.log("Price Calculation - Selected Slots:", slots, "Total Price:", totalPrice);
+      return totalPrice;
+    } catch (err) {
+      console.error("Error calculating price:", err);
+      return 0;
+    }
   };
 
   const getReservationSummary = () => {
@@ -156,11 +249,14 @@ const OfflineBookings = () => {
       return `${hour12.toString().padStart(2, "0")}:${m} ${suffix}`;
     };
 
+    const totalPrice = calculatePrice(selectedSlots);
+
     return {
       date: format(selectedDate, "dd-MM-yyyy"),
       startTime: formatTo12h(startTime),
       endTime: endTime ? formatTo12h(endTime) : formatTo12h(sortedSlots[sortedSlots.length - 1]),
       duration: selectedSlots.length,
+      totalPrice: totalPrice,
     };
   };
 
@@ -189,8 +285,12 @@ const OfflineBookings = () => {
             availableTimes={availableTimes}
             selectedSlots={selectedSlots}
             handleSlotToggle={handleSlotToggle}
-            bookedSlots={[]}
-            offlineSlots={getOfflineSlotsForDate()}
+            bookedSlots={bookedSlots
+              .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
+              .map((slot) => format(new Date(slot.startTime), "HH:mm"))}
+            offlineSlots={offlineSlots
+              .filter((slot) => isSameDay(new Date(slot.startTime), selectedDate))
+              .map((slot) => format(new Date(slot.startTime), "HH:mm"))}
           />
         </div>
 
@@ -212,6 +312,10 @@ const OfflineBookings = () => {
               <div>
                 <p className="text-base-content/60 text-sm font-medium">Duration</p>
                 <p className="font-semibold text-lg text-base-content">{getReservationSummary().duration} hour{getReservationSummary().duration > 1 ? 's' : ''}</p>
+              </div>
+              <div className="border-t border-base-300 pt-3">
+                <p className="text-base-content/60 text-sm font-medium">Total Price</p>
+                <p className="font-bold text-xl text-primary">₹{getReservationSummary().totalPrice} INR</p>
               </div>
             </div>
           </div>
@@ -304,7 +408,7 @@ const OfflineBookings = () => {
                       Start Time
                     </p>
                     <p className="text-base-content font-medium">
-                      {format(subMinutes(subHours(new Date(slot.startTime), 5), 30), "hh:mm a")}
+                      {format(new Date(slot.startTime), "hh:mm a")}
                     </p>
                   </div>
                   <div>
@@ -312,7 +416,7 @@ const OfflineBookings = () => {
                       End Time
                     </p>
                     <p className="text-base-content font-medium">
-                      {format(subMinutes(subHours(new Date(slot.endTime), 5), 30), "hh:mm a")}
+                      {format(new Date(slot.endTime), "hh:mm a")}
                     </p>
                   </div>
                   <div className="md:col-span-2">

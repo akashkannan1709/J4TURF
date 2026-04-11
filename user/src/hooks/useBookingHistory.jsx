@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import axiosInstance from "./useAxiosInstance";
 import toast from "react-hot-toast";
-import { format, parseISO, subHours, subMinutes } from "date-fns";
+import { format, parseISO } from "date-fns";
 
 export default function useBookingHistory() {
   
@@ -12,23 +12,33 @@ export default function useBookingHistory() {
     if (!Array.isArray(bookings)) return [];
 
     return bookings.map((booking) => {
-      const adjustTime = (timeString) => {
+      const formatTime = (timeString) => {
         if (!timeString) return null;
-        const date = parseISO(timeString);
-        const adjustedDate = subMinutes(subHours(date, 5), 30);
-        return adjustedDate;
+        try {
+          const date = new Date(timeString);
+          const hours = date.getHours();
+          const minutes = date.getMinutes();
+          const ampm = hours >= 12 ? 'PM' : 'AM';
+          const hour12 = hours % 12 || 12;
+          const minutesStr = String(minutes).padStart(2, '0');
+          const hourStr = String(hour12).padStart(2, '0');
+          return `${hourStr}:${minutesStr} ${ampm}`;
+        } catch (err) {
+          console.error("Error formatting time:", err);
+          return "N/A";
+        }
       };
 
-      const adjustedStartTime = adjustTime(booking?.timeSlot?.startTime);
-      const adjustedEndTime = adjustTime(booking?.timeSlot?.endTime);
+      const startTime = booking?.timeSlot?.startTime;
+      const endTime = booking?.timeSlot?.endTime;
 
       return {
         ...booking,
         timeSlot: {
           ...booking?.timeSlot,
-          formattedStartTime: adjustedStartTime ? format(adjustedStartTime, "hh:mm a") : "N/A",
-          formattedEndTime: adjustedEndTime ? format(adjustedEndTime, "hh:mm a") : "N/A",
-          date: adjustedStartTime ? format(adjustedStartTime, "dd MMM yyyy") : "N/A",
+          formattedStartTime: formatTime(startTime),
+          formattedEndTime: formatTime(endTime),
+          date: startTime ? format(parseISO(startTime), "dd MMM yyyy") : "N/A",
         },
       };
     });

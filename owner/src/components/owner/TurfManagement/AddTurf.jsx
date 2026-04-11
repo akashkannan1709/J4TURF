@@ -60,13 +60,65 @@ const AddTurf = () => {
             register={register}
             error={errors.location}
           />
-          <FormField
-            label="Price Per Hour"
-            name="pricePerHour"
-            type="number"
-            register={register}
-            error={errors.pricePerHour}
-          />
+          <div className="form-control">
+            <label className="label">
+              <span className="label-text font-semibold">Pricing Structure</span>
+            </label>
+            <div className="space-y-2 text-sm">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs opacity-75">Weekday Morning (6am-5pm)</label>
+                  <input
+                    type="number"
+                    {...register("pricing.weekdayMorning")}
+                    placeholder="₹600"
+                    className="input input-bordered input-sm w-full"
+                  />
+                  {errors.pricing?.weekdayMorning && (
+                    <span className="text-error text-xs">{errors.pricing.weekdayMorning.message}</span>
+                  )}
+                </div>
+                <div>
+                  <label className="text-xs opacity-75">Weekday Evening (6pm-11pm)</label>
+                  <input
+                    type="number"
+                    {...register("pricing.weekdayEvening")}
+                    placeholder="₹800"
+                    className="input input-bordered input-sm w-full"
+                  />
+                  {errors.pricing?.weekdayEvening && (
+                    <span className="text-error text-xs">{errors.pricing.weekdayEvening.message}</span>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs opacity-75">Weekend Morning (6am-5pm)</label>
+                  <input
+                    type="number"
+                    {...register("pricing.weekendMorning")}
+                    placeholder="₹800"
+                    className="input input-bordered input-sm w-full"
+                  />
+                  {errors.pricing?.weekendMorning && (
+                    <span className="text-error text-xs">{errors.pricing.weekendMorning.message}</span>
+                  )}
+                </div>
+                <div>
+                  <label className="text-xs opacity-75">Weekend Evening (6pm-11pm)</label>
+                  <input
+                    type="number"
+                    {...register("pricing.weekendEvening")}
+                    placeholder="₹1000"
+                    className="input input-bordered input-sm w-full"
+                  />
+                  {errors.pricing?.weekendEvening && (
+                    <span className="text-error text-xs">{errors.pricing.weekendEvening.message}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
         <div className="space-y-4">
           <div className="form-control">

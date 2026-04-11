@@ -18,7 +18,7 @@ turfRouter.post(
 );
 
 turfRouter.get("/all", verifyOwnerToken, getTurfByOwner);
-turfRouter.put("/:id", verifyOwnerToken,  editTurfById);
+turfRouter.put("/:id", verifyOwnerToken, upload.single("image"), editTurfById);
 
 
 export default turfRouter;

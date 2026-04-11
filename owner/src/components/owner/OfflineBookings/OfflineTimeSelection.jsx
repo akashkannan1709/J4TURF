@@ -18,11 +18,28 @@ const OfflineTimeSelection = ({
   };
 
   const formatTo12h = (time24) => {
-    const [h, m] = time24.split(":");
-    const hour = Number(h);
+    if (!time24 || typeof time24 !== 'string') {
+      console.error('Invalid time format:', time24);
+      return 'Invalid';
+    }
+
+    const parts = time24.trim().split(":");
+    if (parts.length < 2) {
+      console.error('Time format error:', time24);
+      return 'Invalid';
+    }
+
+    const hour = Number(parts[0]);
+    const minute = parts[1] || "00";
+    
+    if (isNaN(hour)) {
+      console.error('Hour is NaN:', parts[0]);
+      return 'Invalid';
+    }
+
     const suffix = hour >= 12 ? "PM" : "AM";
     const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-    return `${hour12.toString().padStart(2, "0")}:${m} ${suffix}`;
+    return `${hour12.toString().padStart(2, "0")}:${minute} ${suffix}`;
   };
 
   const isTimeSlotDisabled = (time) => {

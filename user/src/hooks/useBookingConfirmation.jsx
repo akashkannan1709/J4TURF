@@ -2,6 +2,7 @@ import { format, parse, set, formatISO, addHours, parseISO } from "date-fns";
 import toast from "react-hot-toast";
 import axiosInstance from "./useAxiosInstance";
 import { createOrder, handlePayment } from "../config/razorpay";
+import calculatePrice from "../utils/calculatePrice";
 import "https://checkout.razorpay.com/v1/checkout.js";
 import { useNavigate } from "react-router-dom";
 
@@ -12,7 +13,8 @@ const useBookingConfirmation = (
   selectedEndTime,
   duration,
   pricePerHour,
-  setLoading
+  setLoading,
+  pricing
 ) => {
   const navigate = useNavigate();
   const confirmReservation = async () => {
@@ -38,20 +40,27 @@ const useBookingConfirmation = (
     const endTimeISO = formatISO(combinedEndDateTime);
 
     console.log("pricePerHour:", pricePerHour, "duration:", duration);
-
-    if (!pricePerHour || pricePerHour <= 0) {
-      toast.error("Invalid price per hour. Please contact support.");
-      return;
-    }
+    console.log("pricing structure:", pricing);
 
     if (!duration || duration <= 0) {
       toast.error("Invalid duration.");
       return;
     }
 
-    const totalPrice = pricePerHour * duration;
-
-    console.log("totalPrice:", totalPrice);
+    // Calculate price using the new pricing structure if available
+    let totalPrice;
+    if (pricing && pricing.weekdayMorning && pricing.weekdayEvening) {
+      totalPrice = calculatePrice(combinedStartDateTime, combinedEndDateTime, pricing);
+      console.log("totalPrice (calculated from pricing structure):", totalPrice);
+    } else {
+      // Fallback to pricePerHour if pricing structure is not available
+      if (!pricePerHour || pricePerHour <= 0) {
+        toast.error("Invalid price per hour. Please contact support.");
+        return;
+      }
+      totalPrice = pricePerHour * duration;
+      console.log("totalPrice (calculated from pricePerHour):", totalPrice);
+    }
 
     if (isNaN(totalPrice) || totalPrice <= 0) {
       toast.error("Invalid total price.");
@@ -71,7 +80,7 @@ const useBookingConfirmation = (
         duration,
         startTime: startTimeISO,
         endTime: endTimeISO,
-        totalPrice: pricePerHour * duration,
+        totalPrice: totalPrice,
         selectedTurfDate,
         paymentId: razorpayResponse.razorpay_payment_id,
         orderId: razorpayResponse.razorpay_order_id,

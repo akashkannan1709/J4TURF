@@ -56,6 +56,7 @@ if( loading) return <ReservationSkeleton />;
               selectedEndTime={selectedEndTime}
               duration={duration}
               pricePerHour={pricePerHour}
+              pricing={timeSlots.pricing}
             />
           )}
           <div className="mt-6">

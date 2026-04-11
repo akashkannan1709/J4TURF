@@ -68,36 +68,65 @@ export const getTurfByOwner = async (req, res) => {
 
 export const editTurfById = async (req, res) => {
   const owner = req.owner.id;
-
   const { id } = req.params;
   const { sportTypes, sportsType, ...otherDetails } = req.body;
-  if (req.body.sportsType) {
-    sportTypes.push(sportsType);
-  }
- 
-
-  const updatedTurfData = {
-    ...otherDetails,
-    sportTypes,
-  };
 
   try {
-    const updatedTurf = await Turf.findOne({ owner: owner, _id: id });
-    if (!updatedTurf) {
+    // Check if turf exists and belongs to owner
+    const existingTurf = await Turf.findOne({ owner: owner, _id: id });
+    if (!existingTurf) {
       return res
         .status(404)
         .json({ success: false, message: "Turf not found" });
     }
 
+    // Handle sport types
+    let updatedSportTypes = sportTypes;
+    if (Array.isArray(sportTypes)) {
+      updatedSportTypes = sportTypes;
+    } else if (req.body.sportsType) {
+      updatedSportTypes = [...(existingTurf.sportTypes || []), sportsType];
+    } else {
+      updatedSportTypes = existingTurf.sportTypes || [];
+    }
+
+    const updatedTurfData = {
+      ...otherDetails,
+      sportTypes: updatedSportTypes,
+    };
+
+    // Handle image upload if a new file is provided
+    if (req.file) {
+      try {
+        const turfImage = await cloudinary.uploader.upload(req.file.path, {
+          folder: "TurfSpot/turfs",
+        });
+        updatedTurfData.image = turfImage.secure_url;
+      } catch (uploadErr) {
+        console.error(chalk.red("Cloudinary upload error:", uploadErr.message));
+        return res.status(500).json({ 
+          success: false, 
+          message: "Failed to upload image" 
+        });
+      }
+    }
+
+    // Update the turf
     await Turf.findOneAndUpdate({ owner: owner, _id: id }, updatedTurfData, {
       new: true,
     });
+
     const allTurfs = await Turf.find({ owner: owner });
-    return res
-      .status(200)
-      .json({ success: true, message: "Turf updated successfully", allTurfs });
+    return res.status(200).json({ 
+      success: true, 
+      message: "Turf updated successfully", 
+      allTurfs 
+    });
   } catch (err) {
-    console.log(err.message);
-    return res.status(500).json({ success: false, message: err.message });
+    console.error(chalk.red("Error in editTurfById:", err.message));
+    return res.status(500).json({ 
+      success: false, 
+      message: err.message 
+    });
   }
 };

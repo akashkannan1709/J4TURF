@@ -100,11 +100,6 @@ const TurfDetails = () => {
           <p className="text-lg mb-6">{turf.description}</p>
           <div className="grid grid-cols-2 gap-6 mb-6">
             <InfoItem
-              icon={<IndianRupee />}
-              label="Price per Hour"
-              value={`₹ ${turf.pricePerHour}`}
-            />
-            <InfoItem
               icon={<Activity />}
               label="Sports"
               value={turf.sportTypes.join(", ")}
@@ -120,6 +115,30 @@ const TurfDetails = () => {
               value={turf.closeTime}
             />
           </div>
+          
+          {/* Pricing Structure */}
+          <div className="bg-base-200 rounded-lg p-4 mb-6">
+            <h3 className="font-semibold mb-3 text-sm">Pricing by Time Slot</h3>
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div className="bg-base-100 p-2 rounded">
+                <p className="opacity-70 text-xs">Weekday Morning</p>
+                <p className="font-bold">₹{turf.pricing?.weekdayMorning || turf.pricePerHour} (6am-5pm)</p>
+              </div>
+              <div className="bg-base-100 p-2 rounded">
+                <p className="opacity-70 text-xs">Weekday Evening</p>
+                <p className="font-bold">₹{turf.pricing?.weekdayEvening || turf.pricePerHour} (6pm-11pm)</p>
+              </div>
+              <div className="bg-base-100 p-2 rounded">
+                <p className="opacity-70 text-xs">Weekend Morning</p>
+                <p className="font-bold">₹{turf.pricing?.weekendMorning || turf.pricePerHour} (6am-5pm)</p>
+              </div>
+              <div className="bg-base-100 p-2 rounded">
+                <p className="opacity-70 text-xs">Weekend Evening</p>
+                <p className="font-bold">₹{turf.pricing?.weekendEvening || turf.pricePerHour} (6pm-11pm)</p>
+              </div>
+            </div>
+          </div>
+          
           <div className="card-actions">
             <button
               className="btn btn-primary btn-lg w-full bg-green-500 text-white border-none"

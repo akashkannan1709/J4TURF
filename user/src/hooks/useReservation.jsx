@@ -62,6 +62,20 @@ const useReservation = () => {
   };
 
   const handleTimeSelection = (time) => {
+    // Check if time is already in selected range - if so, deselect everything
+    if (selectedStartTime && selectedEndTime) {
+      const current = parse(time, "hh:mm a", new Date());
+      const start = parse(selectedStartTime, "hh:mm a", new Date());
+      const end = parse(selectedEndTime, "hh:mm a", new Date());
+      
+      if (current >= start && current < end) {
+        // Deselect - clear everything
+        setSelectedStartTime(null);
+        setSelectedEndTime(null);
+        return;
+      }
+    }
+
     if (!selectedStartTime) {
       const next = getNextSlot(time);
       if (isRangeAvailable(time, next)) {
@@ -126,7 +140,8 @@ const useReservation = () => {
     selectedEndTime,
     duration,
     pricePerHour,
-    setLoading
+    setLoading,
+    timeSlots.pricing
   );
 
   return {

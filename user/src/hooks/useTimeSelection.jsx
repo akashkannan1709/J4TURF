@@ -72,8 +72,13 @@ const useTimeSelection = (
         `/api/user/turf/timeslot?date=${date}&turfId=${turfId}`
       );
       const result = await response.data;
-      setTimeSlots(result.timeSlots);
-      setPricePerHour(result.timeSlots.pricePerHour);
+      
+      // Set timeSlots with pricing included
+      setTimeSlots({
+        ...result.timeSlots,
+        pricing: result.timeSlots.pricing
+      });
+      setPricePerHour(result.timeSlots.pricePerHour || 0);
 
       const formattedBookedTime = result.bookedTime.map((booking) => ({
         ...booking,

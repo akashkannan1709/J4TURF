@@ -3,6 +3,7 @@ import crypto from "crypto";
 import Booking from "../../models/booking.model.js";
 import TimeSlot from "../../models/timeSlot.model.js";
 import generateQRCode from "../../utils/generateQRCode.js";
+import calculatePrice from "../../utils/calculatePrice.js";
 import Turf from "../../models/turf.model.js";
 import generateEmail, {
   generateHTMLContent,
@@ -102,6 +103,12 @@ export const verifyPayment = async (req, res) => {
         .json({ success: false, message: "Turf not found" });
     }
 
+    // Calculate the correct price based on time slot and pricing structure
+    const calculatedPrice = calculatePrice(adjustedStartTime, adjustedEndTime, turf.pricing);
+    
+    // Use calculated price instead of frontend's totalPrice to prevent tampering
+    const finalPrice = calculatedPrice;
+
     const conflictSlot = await TimeSlot.findOne({
       turf: turfId,
       $or: [
@@ -120,7 +127,7 @@ export const verifyPayment = async (req, res) => {
 
     //  generate QR code
     const QRcode = await generateQRCode(
-      totalPrice,
+      finalPrice,
       formattedStartTime,
       formattedEndTime,
       formattedDate,
@@ -140,7 +147,7 @@ export const verifyPayment = async (req, res) => {
       user: userId,
       turf: turfId,
       timeSlot: timeSlot._id,
-      totalPrice,
+      totalPrice: finalPrice,
       qrCode: QRcode,
       payment: { orderId, paymentId },
     });
@@ -154,7 +161,7 @@ export const verifyPayment = async (req, res) => {
       formattedDate,
       formattedStartTime,
       formattedEndTime,
-      totalPrice,
+      finalPrice,
       QRcode
     );
 

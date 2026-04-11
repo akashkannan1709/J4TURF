@@ -1,7 +1,25 @@
 import Booking from "../../models/booking.model.js";
 import Turf from "../../models/turf.model.js";
 import TimeSlot from "../../models/timeSlot.model.js";
-import adjustTime from "../../utils/adjustTime.js";
+import calculatePrice from "../../utils/calculatePrice.js";
+import { format } from "date-fns";
+
+const formatToHHmmA = (date) => {
+  if (!date) return "N/A";
+  try {
+    const dateObj = new Date(date);
+    const hours = dateObj.getHours();
+    const minutes = dateObj.getMinutes();
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const hour12 = hours % 12 || 12;
+    const minutesStr = String(minutes).padStart(2, '0');
+    const hourStr = String(hour12).padStart(2, '0');
+    return `${hourStr}:${minutesStr} ${ampm}`;
+  } catch (err) {
+    console.error("Error formatting time:", err);
+    return "N/A";
+  }
+};
 
 export const getOwnerBookings = async (req, res) => {
   try {
@@ -81,6 +99,13 @@ export const getOwnerBookings = async (req, res) => {
         },
       ]);
 
+      // Format online booking times
+      const formattedOnlineBookings = onlineBookings.map((booking) => ({
+        ...booking,
+        startTimeFormatted: formatToHHmmA(booking.startTime),
+        endTimeFormatted: formatToHHmmA(booking.endTime),
+      }));
+
       console.log("Online bookings:", onlineBookings.length);
 
       // Get offline bookings separately
@@ -90,22 +115,30 @@ export const getOwnerBookings = async (req, res) => {
           turf: { $in: turfIds },
           isOffline: true,
         })
-          .populate("turf", "name")
+          .populate("turf", "name pricing pricePerHour")
           .lean();
 
-        offlineBookings = offlineBookings.map((slot) => ({
-          id: slot._id,
-          turfName: slot.turf?.name || "Unknown Turf",
-          userName: slot.customerName || "Offline Booking",
-          totalPrice: 0,
-          bookingDate: slot.createdAt,
-          duration: (slot.endTime - slot.startTime) / (1000 * 60 * 60),
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-          paymentMethod: "Offline",
-          bookingType: "Offline",
-          customerContact: slot.customerContact || "",
-        }));
+        offlineBookings = offlineBookings.map((slot) => {
+          const duration = (slot.endTime - slot.startTime) / (1000 * 60 * 60);
+          // Use the new pricing structure with calculatePrice
+          const totalPrice = calculatePrice(slot.startTime, slot.endTime, slot.turf?.pricing);
+          
+          return {
+            id: slot._id,
+            turfName: slot.turf?.name || "Unknown Turf",
+            userName: slot.customerName || "Offline Booking",
+            totalPrice: totalPrice,
+            bookingDate: slot.createdAt,
+            duration: duration,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            startTimeFormatted: formatToHHmmA(slot.startTime),
+            endTimeFormatted: formatToHHmmA(slot.endTime),
+            paymentMethod: "Offline",
+            bookingType: "Offline",
+            customerContact: slot.customerContact || "",
+          };
+        });
 
         console.log("Offline bookings:", offlineBookings.length);
       } catch (offlineErr) {
@@ -113,7 +146,7 @@ export const getOwnerBookings = async (req, res) => {
       }
 
       // Combine and sort by date
-      const allBookings = [...onlineBookings, ...offlineBookings].sort(
+      const allBookings = [...formattedOnlineBookings, ...offlineBookings].sort(
         (a, b) => new Date(b.bookingDate) - new Date(a.bookingDate)
       );
 
@@ -147,24 +180,43 @@ export const createOwnerOfflineSlot = async (req, res) => {
       return res.status(404).json({ message: "Turf not found or unauthorized" });
     }
 
-    const adjustedStartTime = adjustTime(startTime, selectedTurfDate);
-    const adjustedEndTime = adjustTime(endTime, selectedTurfDate);
+    // Parse times without adding adjustment offset
+    const turfDate = new Date(selectedTurfDate);
+    const [startHour, startMinute] = startTime.split(":").map(Number);
+    const [endHour, endMinute] = endTime.split(":").map(Number);
+    
+    const adjustedStartTime = new Date(turfDate);
+    adjustedStartTime.setHours(startHour, startMinute, 0);
+    
+    const adjustedEndTime = new Date(turfDate);
+    adjustedEndTime.setHours(endHour, endMinute, 0);
 
     if (adjustedEndTime <= adjustedStartTime) {
       return res.status(400).json({ message: "End time must be after start time" });
     }
 
-    const conflict = await TimeSlot.findOne({
+    // Check for conflicts with both offline blocks AND user bookings
+    const conflictWithOffline = await TimeSlot.findOne({
       turf: turfId,
-      $or: [
-        {
-          startTime: { $lt: adjustedEndTime },
-          endTime: { $gt: adjustedStartTime },
-        },
-      ],
+      isOffline: true,
+      startTime: { $lt: adjustedEndTime },
+      endTime: { $gt: adjustedStartTime },
     });
 
-    if (conflict) {
+    // Also check for conflicts with user bookings (check timeSlots that are NOT isOffline)
+    const bookingConflict = await TimeSlot.findOne({
+      turf: turfId,
+      isOffline: { $ne: true },
+      startTime: { $lt: adjustedEndTime },
+      endTime: { $gt: adjustedStartTime },
+    });
+
+    if (conflictWithOffline || bookingConflict) {
+      console.log("Conflict found:", { 
+        conflictWithOffline: conflictWithOffline ? { startTime: conflictWithOffline.startTime, endTime: conflictWithOffline.endTime } : null,
+        bookingConflict: bookingConflict ? { startTime: bookingConflict.startTime, endTime: bookingConflict.endTime } : null,
+        requestTime: { startTime: adjustedStartTime, endTime: adjustedEndTime }
+      });
       return res.status(409).json({ message: "Time slot overlaps an existing booking or offline block" });
     }
 
